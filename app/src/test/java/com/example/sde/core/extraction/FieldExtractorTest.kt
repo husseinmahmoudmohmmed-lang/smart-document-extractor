@@ -40,6 +40,13 @@ class FieldExtractorTest {
     }
 
     @Test
+    fun nameOnNextLineAfterLabelAlone() {
+        val r = FieldExtractor.extract("الاسم\nأحمد محمد علي\nالعنوان: القاهرة", FieldType.NAME)
+        assertEquals(FieldStatus.FOUND, r.status)
+        assertEquals("أحمد محمد علي", r.value)
+    }
+
+    @Test
     fun missingFieldIsNotInvented() {
         val r = FieldExtractor.extract("لا يوجد شيء هنا", FieldType.NAME)
         assertEquals(FieldStatus.MISSING, r.status)
@@ -51,5 +58,12 @@ class FieldExtractorTest {
         val r = FieldExtractor.extract("المبلغ: ١٥٠٫٥٠ جنيه", FieldType.AMOUNT)
         assertEquals(FieldStatus.FOUND, r.status)
         assertEquals("150.50", r.value)
+    }
+
+    @Test
+    fun rawTextReturnsWholeText() {
+        val r = FieldExtractor.extract("سطر أول\nسطر ثاني", FieldType.RAW_TEXT)
+        assertEquals(FieldStatus.FOUND, r.status)
+        assertEquals("سطر أول\nسطر ثاني", r.value)
     }
 }

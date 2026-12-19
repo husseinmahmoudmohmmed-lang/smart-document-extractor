@@ -33,7 +33,7 @@ import com.example.sde.ui.components.AppScaffold
 private val examples = listOf(
     "استخرج الاسم والرقم القومي بس",
     "تجاهل الملاحظات",
-    "استخرج كل الحقول ما عدا التاريخ",
+    "اقرأ كل النص",
     "تجاهل الصفحات اللي فيها كلمة إلغاء",
 )
 
@@ -84,6 +84,10 @@ fun ReviewScreen(
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 is Applied.Ok -> {
+                    result.note?.let {
+                        Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.tertiary)
+                        Spacer(Modifier.height(4.dp))
+                    }
                     Text(
                         "تم استخراج ${result.outcome.records.size} سجل، وتم تجاهل ${result.outcome.skippedPages} صفحة.",
                         style = MaterialTheme.typography.titleSmall,

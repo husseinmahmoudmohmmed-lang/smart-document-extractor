@@ -7,6 +7,8 @@ import org.junit.Test
 
 class CommandParserTest {
 
+    private val structured = FieldType.entries.toSet() - FieldType.RAW_TEXT
+
     @Test
     fun onlyModeSelectsMentionedFields() {
         val p = CommandParser.parse("استخرج الاسم والرقم القومي بس")
@@ -17,18 +19,18 @@ class CommandParserTest {
     @Test
     fun excludeAloneRemovesField() {
         val p = CommandParser.parse("تجاهل الملاحظات")
-        assertEquals(FieldType.entries.toSet() - FieldType.NOTES, p.fields)
+        assertEquals(structured - FieldType.NOTES, p.fields)
     }
 
     @Test
     fun allFieldsCommand() {
-        assertEquals(FieldType.entries.toSet(), CommandParser.parse("استخرج كل الحقول").fields)
+        assertEquals(structured, CommandParser.parse("استخرج كل الحقول").fields)
     }
 
     @Test
     fun allExceptAfterTrigger() {
         val p = CommandParser.parse("استخرج كل الحقول ما عدا التاريخ")
-        assertEquals(FieldType.entries.toSet() - FieldType.DATE, p.fields)
+        assertEquals(structured - FieldType.DATE, p.fields)
     }
 
     @Test
@@ -38,10 +40,17 @@ class CommandParserTest {
     }
 
     @Test
+    fun readFullTextCommand() {
+        val p = CommandParser.parse("اقرأ كل النص")
+        assertEquals(setOf(FieldType.RAW_TEXT), p.fields)
+        assertTrue(p.understood)
+    }
+
+    @Test
     fun skipPagesWithWord() {
         val p = CommandParser.parse("تجاهل الصفحات اللي فيها كلمة إلغاء")
         assertEquals(listOf("الغاء"), p.skipPageWords)
-        assertEquals(FieldType.entries.toSet(), p.fields)
+        assertEquals(structured, p.fields)
         assertTrue(p.understood)
     }
 

@@ -18,10 +18,12 @@ object FieldExtractor {
     private val AMOUNT_VALUE = Regex("^\\d+(?:[.,]\\d{1,2})?")
     private val TRIM_CHARS = charArrayOf(' ', ':', '-', '–', '،', '\t')
 
-    /** original: النص الأصلي من OCR. القيم تُقص منه (تحافظ على الحروف العربية كما قُرئت). */
     fun extract(original: String, field: FieldType): FieldResult {
         val search = TextNormalizer.forSearch(original)
         return when (field) {
+            FieldType.RAW_TEXT -> original.trim().takeIf { it.isNotEmpty() }
+                ?.let { FieldResult(it, FieldStatus.FOUND) }
+                ?: FieldResult(null, FieldStatus.MISSING)
             FieldType.NATIONAL_ID -> byPattern(search, NATIONAL_ID) { it.startsWith("2") || it.startsWith("3") }
             FieldType.PHONE -> byPattern(search, PHONE) { true }
             FieldType.DATE -> byPattern(search, DATE) { true }
@@ -41,14 +43,14 @@ object FieldExtractor {
     }
 
     /**
-     * يبحث عن كلمة الحقل في السطر، ويأخذ ما بعدها كقيمة.
-     * مثال: "الاسم: أحمد محمد" ← القيمة "أحمد محمد".
+     * يبحث عن كلمة الحقل في السطر ويأخذ ما بعدها كقيمة.
+     * إذا كان السطر يحوي الكلمة فقط (مثل بطاقة الهوية)، تُؤخذ القيمة من السطر التالي.
      */
     private fun byLabel(
         original: String,
         search: String,
         field: FieldType,
-        transform: (originalRest: String, searchRest: String) -> String?,
+        transform: (originalValue: String, searchValue: String) -> String?,
     ): FieldResult {
         val origLines = original.lines()
         val searchLines = search.lines()
@@ -62,7 +64,15 @@ object FieldExtractor {
                 val from = idx + key.length
                 val origRest = origLines[i].substring(from).trimStart(*TRIM_CHARS).trimEnd()
                 val searchRest = searchLines[i].substring(from).trimStart(*TRIM_CHARS)
-                transform(origRest, searchRest)?.let { candidates += it.trim() }
+
+                if (origRest.isNotEmpty()) {
+                    transform(origRest, searchRest)?.let { candidates += it.trim() }
+                } else if (i + 1 < searchLines.size && !searchLines[i + 1].contains(':')) {
+                    // السطر التالي لا يحوي عنوانًا آخر (مثل "العنوان:")، فنأخذ قيمته
+                    val nextOrig = origLines[i + 1].trim()
+                    val nextSearch = searchLines[i + 1].trim()
+                    transform(nextOrig, nextSearch)?.let { candidates += it.trim() }
+                }
                 break
             }
         }

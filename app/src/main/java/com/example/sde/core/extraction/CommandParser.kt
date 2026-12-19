@@ -17,16 +17,18 @@ data class ParsedCommand(
  *  - "استخرج الاسم والرقم القومي بس"
  *  - "تجاهل الملاحظات" أو "استخرج كل الحقول ما عدا التاريخ"
  *  - "استخرج الاسم والتاريخ من غير المبلغ"
+ *  - "اقرأ كل النص"
  *  - "تجاهل الصفحات اللي فيها كلمة إلغاء"
- *
- * حدود: يفهم الكلمات المعروفة فقط. الأوامر المعقدة أو الألفاظ غير المتوقعة تحتاج ذكاءً اصطناعيًا (اختياري لاحقًا).
  */
 object CommandParser {
+
+    private val STRUCTURED: Set<FieldType> = FieldType.entries.filter { it != FieldType.RAW_TEXT }.toSet()
 
     private val exclusionPhrases = listOf("من غير", "ما عدا", "مش عايز", "متجبش", "ماتجبش")
     private val exclusionWords = listOf("تجاهل", "بدون", "الا")
     private val onlyWords = listOf("بس", "فقط")
     private val allWords = listOf("كل", "جميع", "الكل")
+    private val rawWords = listOf("النص", "نص", "اقرا")
     private val skipPattern = Regex("(?:فيها|فيه|فيهم|تحتوي على|يحتوي على)\\s+(?:كلمه\\s+)?(\\S+)")
 
     fun parse(command: String): ParsedCommand {
@@ -52,15 +54,18 @@ object CommandParser {
         val negative = mentioned.filter { exclusionAt != null && it.second > exclusionAt }.map { it.first }.toSet()
         val onlyMode = onlyWords.any { hasWord(fieldText, it) }
         val wantsAll = allWords.any { hasWord(fieldText, it) }
+        val rawWanted = rawWords.any { hasWord(fieldText, it) }
 
         var fields: Set<FieldType> = when {
             onlyMode && positive.isNotEmpty() -> positive
             positive.isNotEmpty() -> positive - negative
-            negative.isNotEmpty() || wantsAll -> FieldType.entries.toSet() - negative
+            negative.isNotEmpty() || wantsAll -> STRUCTURED - negative
             else -> emptySet()
         }
+        // "اقرأ كل النص" ونحوها: لا توجد حقول محددة، والمطلوب النص كاملًا
+        if (mentioned.isEmpty() && rawWanted) fields = setOf(FieldType.RAW_TEXT)
         // أمر تجاهل صفحات فقط بدون تحديد حقول = كل الحقول
-        if (fields.isEmpty() && skipWords.isNotEmpty()) fields = FieldType.entries.toSet()
+        if (fields.isEmpty() && skipWords.isNotEmpty()) fields = STRUCTURED
 
         return ParsedCommand(fields = fields, skipPageWords = skipWords, understood = fields.isNotEmpty())
     }

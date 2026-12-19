@@ -59,6 +59,21 @@ object ImagePreprocessor {
         return BinaryImage.build(w, h) { x, y -> (pixels[y * w + x] and 0xFF) <= threshold }
     }
 
+    /** تحويل الصورة الثنائية إلى Bitmap أبيض وأسود، لتجربة قراءة ثانية بها. */
+    fun toBitmap(binary: BinaryImage): Bitmap {
+        val w = binary.width
+        val h = binary.height
+        val black = 0xFF000000.toInt()
+        val white = 0xFFFFFFFF.toInt()
+        val pixels = IntArray(w * h)
+        for (y in 0 until h) {
+            for (x in 0 until w) {
+                pixels[y * w + x] = if (binary.isDark(x, y)) black else white
+            }
+        }
+        return Bitmap.createBitmap(pixels, w, h, Bitmap.Config.ARGB_8888)
+    }
+
     /** تدوير مع الحفاظ على الأبعاد الأصلية، والخلفية بيضاء بدل الشفافية. */
     fun rotate(bitmap: Bitmap, degrees: Float): Bitmap {
         val out = Bitmap.createBitmap(bitmap.width, bitmap.height, Bitmap.Config.ARGB_8888)

@@ -1,7 +1,6 @@
 package com.example.sde.ui.screens.review
 
 import androidx.lifecycle.ViewModel
-import androidx.lifecycle.viewModelScope
 import com.example.sde.core.extraction.BuildOutcome
 import com.example.sde.core.extraction.CommandParser
 import com.example.sde.core.extraction.FieldType
@@ -16,7 +15,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import javax.inject.Inject
 
 sealed interface Applied {
-    data class Ok(val fields: Set<FieldType>, val outcome: BuildOutcome) : Applied
+    data class Ok(val fields: Set<FieldType>, val outcome: BuildOutcome, val note: String?) : Applied
     data class Error(val message: String) : Applied
 }
 
@@ -38,10 +37,10 @@ class ReviewViewModel @Inject constructor(
     fun applyCommand() {
         val raw = _command.value.trim()
         val parsed = CommandParser.parse(raw.ifBlank { "كل الحقول" })
-        if (!parsed.understood) {
-            _applied.value = Applied.Error("لم أفهم الأمر. جرّب مثلًا: استخرج الاسم والرقم القومي بس")
-            return
-        }
+
+        // إذا لم يفهم التطبيق الأمر، نعرض النص كاملًا بدل رسالة خطأ
+        val fields = if (parsed.understood) parsed.fields else setOf(FieldType.RAW_TEXT)
+        val note = if (parsed.understood) null else "لم أفهم الأمر بالكامل، فعرضت النص كما قرأه التطبيق."
 
         val pages = coordinator.jobs.value
             .filter { it.status == JobStatus.DONE }
@@ -53,7 +52,7 @@ class ReviewViewModel @Inject constructor(
             return
         }
 
-        val outcome = RecordBuilder.build(pages, parsed.fields, parsed.skipPageWords)
-        _applied.value = Applied.Ok(parsed.fields, outcome)
+        val outcome = RecordBuilder.build(pages, fields, parsed.skipPageWords)
+        _applied.value = Applied.Ok(fields, outcome, note)
     }
 }

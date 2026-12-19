@@ -2,16 +2,19 @@ package com.example.sde.core.ocr
 
 import android.graphics.Bitmap
 import kotlin.math.max
+import kotlin.math.min
 
 /**
- * خط معالجة صفحة صورية: تجهيز ← كشف الجدول ← OCR للنص والخلايا ← تجميع النتيجة.
+ * خط معالجة صفحة صورية: تكبير الصغير ← تجهيز ← كشف الجدول ← OCR ← تجميع النتيجة.
+ * إذا كانت الثقة منخفضة في صفحة بدون جدول، نجرب قراءة ثانية على النسخة الثنائية ونأخذ الأفضل.
  */
 class OcrPipeline(private val engine: TesseractEngine) {
 
     fun recognizePage(source: Bitmap): OcrPageResult {
         val scaled = limitSize(source, MAX_SIDE)
+        val enlarged = enlargeIfSmall(scaled)
         try {
-            val prepared = ImagePreprocessor.prepare(scaled)
+            val prepared = ImagePreprocessor.prepare(enlarged)
             val gray = prepared.gray
             val grid = TableDetector.detect(prepared.binary)
 
@@ -19,9 +22,13 @@ class OcrPipeline(private val engine: TesseractEngine) {
             val tables = mutableListOf<OcrTable>()
 
             if (grid == null) {
-                textBlocks += engine.recognize(gray, PSM_AUTO)
+                var best = engine.recognize(gray, PSM_AUTO)
+                if (best.meanConfidence < RETRY_BELOW) {
+                    val alt = engine.recognize(ImagePreprocessor.toBitmap(prepared.binary), PSM_BLOCK)
+                    if (alt.meanConfidence > best.meanConfidence) best = alt
+                }
+                textBlocks += best
             } else {
-                // النص فوق الجدول وتحته، ثم الخلايا
                 gray.cropped(0, 0, gray.width, grid.top) { engine.recognize(it, PSM_BLOCK) }
                     ?.let { textBlocks += it }
                 gray.cropped(0, grid.bottom, gray.width, gray.height - grid.bottom) {
@@ -32,6 +39,7 @@ class OcrPipeline(private val engine: TesseractEngine) {
 
             return assemble(textBlocks, tables, prepared.skewDegrees)
         } finally {
+            if (enlarged !== scaled && enlarged !== source) enlarged.recycle()
             if (scaled !== source) scaled.recycle()
         }
     }
@@ -90,11 +98,18 @@ class OcrPipeline(private val engine: TesseractEngine) {
     companion object {
         /** أكبر بُعد للصورة قبل OCR، لتوازن بين الدقة والذاكرة. */
         const val MAX_SIDE = 2400
+        /** الصور التي أصغر من هذا تُكبَّر قبل القراءة، لأن Tesseract يقرأ الخط الكبير بدقة أعلى. */
+        private const val MIN_SIDE = 1600
+        private const val MAX_ENLARGE_FACTOR = 2.5f
+        /** إذا كانت الثقة أقل من هذه القيمة نجرب قراءة ثانية. */
+        private const val RETRY_BELOW = 75f
+
         const val PSM_AUTO = 3
         const val PSM_BLOCK = 6
         const val PSM_SINGLE_LINE = 7
         private const val CELL_INSET = 4
         private const val SINGLE_LINE_MAX_HEIGHT = 60
+        private const val MIN_CROP = 8
 
         private fun limitSize(bitmap: Bitmap, maxSide: Int): Bitmap {
             val longest = max(bitmap.width, bitmap.height)
@@ -104,6 +119,18 @@ class OcrPipeline(private val engine: TesseractEngine) {
                 bitmap,
                 (bitmap.width * scale).toInt().coerceAtLeast(1),
                 (bitmap.height * scale).toInt().coerceAtLeast(1),
+                true,
+            )
+        }
+
+        private fun enlargeIfSmall(bitmap: Bitmap): Bitmap {
+            val longest = max(bitmap.width, bitmap.height)
+            if (longest >= MIN_SIDE) return bitmap
+            val factor = min(MAX_ENLARGE_FACTOR, MIN_SIDE.toFloat() / longest)
+            return Bitmap.createScaledBitmap(
+                bitmap,
+                (bitmap.width * factor).toInt().coerceAtLeast(1),
+                (bitmap.height * factor).toInt().coerceAtLeast(1),
                 true,
             )
         }
@@ -122,7 +149,5 @@ class OcrPipeline(private val engine: TesseractEngine) {
                 crop.recycle()
             }
         }
-
-        private const val MIN_CROP = 8
     }
 }
